@@ -50,71 +50,127 @@ export async function POST(request: NextRequest) {
         await connectDB();
 
         const reqBody = await request.json();
-        const { image, region, location, diseaseSuspected } = reqBody;
+        const { image, region, location, diseaseSuspected, analysisType = "plantes" } = reqBody;
 
         // Fetch real weather data for the prediction location
         const weather = location ? await fetchWeather(location.lat, location.lng) : null;
 
-        // Diversified AI Analysis - 50/50 healthy vs critical for more realistic results
-        const isCritical = Math.random() > 0.5;
+        // Choose the right backend server based on analysis type
+        const backendUrl = analysisType === "insectes"
+            ? "http://localhost:5000/predict_insecte"  // Insect server (same port)
+            : "http://localhost:5000/predict";        // Plant server
 
-        // Vary the detected disease/pest based on suspected disease or random selection
-        const diseases = ["Mildiou", "Oïdium", "Rouille", "Septoriose", "Fusariose", "Anthracnose", "Acariens", "Pucerons", "Thrips", "Nématodes"];
-        const detectedDisease = isCritical
-            ? (diseaseSuspected && diseaseSuspected !== "Autre / Inconnu"
-                ? diseaseSuspected
-                : diseases[Math.floor(Math.random() * diseases.length)])
-            : "Aucune";
+        try {
+            // Call the appropriate backend server
+            const backendResponse = await fetch(backendUrl, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ image }),
+            });
 
-        // Varied confidence levels
-        const confidence = isCritical
-            ? Math.floor(Math.random() * (99 - 75) + 75)  // 75-99% for critical
-            : Math.floor(Math.random() * (99 - 90) + 90); // 90-99% for healthy
-
-        // Severity levels for critical cases
-        const severityLevels = ["Légère", "Modérée", "Élevée"];
-        const severity = isCritical
-            ? severityLevels[Math.floor(Math.random() * severityLevels.length)]
-            : "Nulle";
-
-        // Generate affected zones for critical predictions (1-4 zones)
-        const affectedZones = isCritical
-            ? generateAffectedZones(Math.floor(Math.random() * 4) + 1)
-            : [];
-
-        // Affected surface varies based on severity
-        const affectedSurface = isCritical
-            ? (severity === "Élevée" ? Math.floor(Math.random() * 15) + 15  // 15-30%
-                : severity === "Modérée" ? Math.floor(Math.random() * 10) + 5 // 5-15%
-                    : Math.floor(Math.random() * 5) + 1) // 1-5%
-            : 0;
-
-        const newPrediction = new Prediction({
-            userId,
-            image,
-            region,
-            location,
-            diseaseSuspected,
-            result: {
-                disease: detectedDisease,
-                confidence: confidence,
-                severity: severity,
-                status: isCritical ? "Critique" : "Sain",
-                affectedSurface: affectedSurface,
-                affectedZones: affectedZones,
-                weather: weather
+            if (!backendResponse.ok) {
+                throw new Error(`Backend server error: ${backendResponse.status}`);
             }
-        });
 
-        const savedPrediction = await newPrediction.save();
+            const backendData = await backendResponse.json();
 
-        return NextResponse.json({
-            success: true,
-            message: "Analyse successful",
-            id: savedPrediction._id,
-            data: savedPrediction
-        });
+            if (backendData.error) {
+                console.error("Backend returned error:", backendData.error);
+                throw new Error(backendData.error);
+            }
 
+            console.log(`Backend (${backendUrl}) response:`, JSON.stringify(backendData).substring(0, 200) + "...");
+
+            // Process backend results
+            const detectedObjects = backendData.detectedObjects || [];
+            console.log("Detected objects count:", detectedObjects.length);
+            const hasDetections = detectedObjects.length > 0;
+
+            // Generate analysis results based on backend data and analysis type
+            let detectedDisease = "Aucune";
+            let confidence = 95;
+            let severity = "Nulle";
+            let status = "Sain";
+            let affectedSurface = 0;
+            let affectedZones: { x: number; y: number; radius: number }[] = [];
+
+            if (hasDetections) {
+                if (analysisType === "insectes") {
+                    // For insects, any detection is a problem
+                    // Find the object with the highest confidence
+                    const bestDetection = detectedObjects.reduce((prev: any, current: any) =>
+                        (prev.confidence > current.confidence) ? prev : current
+                    );
+
+                    detectedDisease = bestDetection.class || "Insectes détectés";
+                    confidence = Math.max(...detectedObjects.map((obj: any) => obj.confidence * 100));
+                    severity = detectedObjects.length > 3 ? "Élevée" : detectedObjects.length > 1 ? "Modérée" : "Légère";
+                    status = "Critique";
+                    affectedSurface = Math.min(detectedObjects.length * 5, 25);
+                    affectedZones = [];
+                } else {
+                    // For plants, check if any detections are "MALADE"
+                    const maladeObjects = detectedObjects.filter((obj: any) => obj.label === "MALADE");
+                    if (maladeObjects.length > 0) {
+                        const bestMaladeDetection = maladeObjects.reduce((prev: any, current: any) =>
+                            (prev.confidence > current.confidence) ? prev : current
+                        );
+
+                        detectedDisease = bestMaladeDetection.disease_class || "Maladie détectée";
+                        confidence = Math.max(...maladeObjects.map((obj: any) => obj.confidence * 100));
+                        severity = maladeObjects.length > 2 ? "Élevée" : maladeObjects.length > 1 ? "Modérée" : "Légère";
+                        status = "Critique";
+                        affectedSurface = Math.min(maladeObjects.length * 8, 30);
+                        affectedZones = [];
+                    }
+                }
+            }
+
+            else {
+                // If no detections from backend, we DO NOT generate fake data anymore.
+                // We return a clean "Healthy/Safe" state.
+                detectedDisease = "Aucune anomalie";
+                confidence = 100;
+                severity = "Nulle";
+                status = "Sain";
+                affectedSurface = 0;
+                affectedZones = [];
+            }
+
+            const newPrediction = new Prediction({
+                userId,
+                image,
+                yoloImage: backendData.annotatedImage,
+                region,
+                location,
+                diseaseSuspected,
+                analysisType,
+                result: {
+                    disease: detectedDisease,
+                    confidence: confidence,
+                    severity: severity,
+                    status: status,
+                    affectedSurface: affectedSurface,
+                    affectedZones: affectedZones,
+                    weather: weather,
+                    detectedObjects: detectedObjects
+                }
+            });
+
+            const savedPrediction = await newPrediction.save();
+
+            return NextResponse.json({
+                success: true,
+                message: "Analyse successful",
+                id: savedPrediction._id,
+                data: savedPrediction
+            });
+
+        } catch (error: any) {
+            return NextResponse.json({ error: error.message }, { status: 500 });
+        }
     } catch (error: any) {
         return NextResponse.json({ error: error.message }, { status: 500 });
     }

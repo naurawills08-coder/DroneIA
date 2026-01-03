@@ -54,6 +54,7 @@ function getClimateZone(lat: number, lng: number): string {
 export default function Form() {
   const [region, setRegion] = useState("");
   const [disease, setDisease] = useState("");
+  const [analysisType, setAnalysisType] = useState<"plantes" | "insectes">("plantes");
   const [isLoading, setIsLoading] = useState(false);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [userPlants, setUserPlants] = useState<string[]>([]);
@@ -161,8 +162,9 @@ export default function Form() {
     fetchData();
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent, type: "plantes" | "insectes") => {
     e.preventDefault();
+    setAnalysisType(type);
     setIsLoading(true);
 
     try {
@@ -179,7 +181,8 @@ export default function Form() {
         image: uploadedImage,
         region,
         location: userLocation ? userLocation : { lat: 0, lng: 0 },
-        diseaseSuspected: disease
+        diseaseSuspected: disease,
+        analysisType: type
       }, {
         headers: {
           Authorization: `Bearer ${token}`
@@ -343,6 +346,50 @@ export default function Form() {
             )}
           </div>
 
+          {/* Analysis Type Selection */}
+          <div>
+            <label className="block text-xs xl:text-sm font-bold text-white/70 uppercase tracking-wider mb-3">
+              Type d'Analyse
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setAnalysisType("plantes");
+                  console.log("Clic sur Analyse Plantes");
+                }}
+                className={`p-4 xl:p-5 rounded-xl border transition-all cursor-pointer ${analysisType === "plantes"
+                  ? 'bg-[#4CAF50]/20 border-[#4CAF50] text-white shadow-lg'
+                  : 'bg-black/20 border-white/10 text-white/60 hover:border-[#4CAF50]/50 hover:text-white'
+                  }`}
+              >
+                <div className="text-center">
+                  <div className="text-2xl xl:text-3xl mb-2">🌿</div>
+                  <div className="font-bold text-sm xl:text-base">Analyse Plantes</div>
+                  <div className="text-xs xl:text-sm opacity-70 mt-1">Maladies fongiques, bactériennes</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAnalysisType("insectes");
+                  console.log("Clic sur Analyse Insectes");
+                }}
+                className={`p-4 xl:p-5 rounded-xl border transition-all cursor-pointer ${analysisType === "insectes"
+                  ? 'bg-[#FF9800]/20 border-[#FF9800] text-white shadow-lg'
+                  : 'bg-black/20 border-white/10 text-white/60 hover:border-[#FF9800]/50 hover:text-white'
+                  }`}
+              >
+                <div className="text-center">
+                  <div className="text-2xl xl:text-3xl mb-2">🐛</div>
+                  <div className="font-bold text-sm xl:text-base">Analyse Insectes</div>
+                  <div className="text-xs xl:text-sm opacity-70 mt-1">Pucerons, acariens, thrips...</div>
+                </div>
+              </button>
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs xl:text-sm font-bold text-white/70 uppercase tracking-wider mb-3">
               Maladie ou Ravageur Suspecté
@@ -485,26 +532,49 @@ export default function Form() {
           </div>
 
           <div className="pt-6 xl:pt-8">
-            <button
-              type="submit"
-              disabled={isLoading || !userLocation || !region}
-              className={`
-                    w-full py-5 xl:py-6 rounded-xl font-bold text-lg xl:text-xl text-white transition-all duration-300 flex justify-center items-center gap-3
-                    ${isLoading || !userLocation || !region ? 'bg-white/10 cursor-not-allowed opacity-50' : 'bg-main hover:bg-second shadow-xl shadow-main/20 hover:shadow-second/20 transform hover:-translate-y-1'}
-                `}
-            >
-              {isLoading ? (
-                <>
-                  <span className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                  <span>Analyse en cours...</span>
-                </>
-              ) : (
-                <>
-                  <span>Lancer le Diagnostic</span>
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
-                </>
-              )}
-            </button>
+            <div className="flex gap-4">
+              <button
+                type="button" // Use type button to prevent default submission
+                disabled={isLoading || !userLocation || !region}
+                onClick={(e) => handleSubmit(e as unknown as React.FormEvent, "plantes")}
+                className={`
+                  w-1/2 py-5 xl:py-6 rounded-xl font-bold text-lg xl:text-xl text-white transition-all duration-300 flex justify-center items-center gap-3
+                  ${isLoading || !userLocation || !region ? 'bg-white/10 cursor-not-allowed opacity-50' : 'bg-[#4CAF50] hover:bg-[#45a049] shadow-xl shadow-[#4CAF50]/20 hover:shadow-[#4CAF50]/40 transform hover:-translate-y-1'}
+              `}
+              >
+                {isLoading && analysisType === "plantes" ? (
+                  <>
+                    <span className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                    <span>Analyse...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>🌿 Analyse Plantes</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={isLoading || !userLocation || !region}
+                onClick={(e) => handleSubmit(e as unknown as React.FormEvent, "insectes")}
+                className={`
+                  w-1/2 py-5 xl:py-6 rounded-xl font-bold text-lg xl:text-xl text-white transition-all duration-300 flex justify-center items-center gap-3
+                  ${isLoading || !userLocation || !region ? 'bg-white/10 cursor-not-allowed opacity-50' : 'bg-[#FF9800] hover:bg-[#F57C00] shadow-xl shadow-[#FF9800]/20 hover:shadow-[#FF9800]/40 transform hover:-translate-y-1'}
+              `}
+              >
+                {isLoading && analysisType === "insectes" ? (
+                  <>
+                    <span className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                    <span>Analyse...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>🐛 Analyse Insectes</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </div>

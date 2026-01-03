@@ -297,7 +297,7 @@ Desktop.ini
 
 # Keep public/images directory - DO NOT IGNORE
 !/public/images/
-!/public/images/**
+!/public/images/**  
 
 # Log files
 *.log

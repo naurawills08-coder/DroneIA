@@ -1,22 +1,25 @@
-import mongoose, { Schema, Document } from "mongoose";
+﻿import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IPrediction extends Document {
-    userId: mongoose.Types.ObjectId;
-    image: string; // Base64
+    userId: string;
+    image: string;
+    yoloImage?: string;
     region: string;
     location: {
         lat: number;
         lng: number;
     };
-    diseaseSuspected?: string;
+    diseaseSuspected: string;
+    analysisType: string;
     result: {
         disease: string;
         confidence: number;
         severity: string;
         status: string;
-        affectedSurface?: number;
-        affectedZones?: { x: number; y: number; radius: number }[];
-        weather?: {
+        affectedSurface: number;
+        affectedZones: { x: number; y: number; radius: number }[];
+        detectedObjects: any[];
+        weather: {
             temperature: number;
             humidity: number;
             windSpeed: number;
@@ -27,15 +30,17 @@ export interface IPrediction extends Document {
     createdAt: Date;
 }
 
-const PredictionSchema = new Schema<IPrediction>({
-    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+const PredictionSchema: Schema = new Schema({
+    userId: { type: String, required: true },
     image: { type: String, required: true },
+    yoloImage: { type: String },
     region: { type: String, required: true },
     location: {
         lat: { type: Number, required: true },
         lng: { type: Number, required: true },
     },
     diseaseSuspected: { type: String },
+    analysisType: { type: String, default: 'plantes' },
     result: {
         disease: { type: String, required: true },
         confidence: { type: Number, required: true },
@@ -47,6 +52,7 @@ const PredictionSchema = new Schema<IPrediction>({
             y: { type: Number },
             radius: { type: Number }
         }],
+        detectedObjects: [{ type: Schema.Types.Mixed }],
         weather: {
             temperature: { type: Number },
             humidity: { type: Number },
@@ -58,5 +64,4 @@ const PredictionSchema = new Schema<IPrediction>({
     createdAt: { type: Date, default: Date.now },
 });
 
-export default mongoose.models.Prediction || mongoose.model<IPrediction>("Prediction", PredictionSchema);
-
+export default mongoose.models.Prediction || mongoose.model<IPrediction>('Prediction', PredictionSchema);
